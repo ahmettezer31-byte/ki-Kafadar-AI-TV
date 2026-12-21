@@ -1,5 +1,7 @@
 # TikTok Oyun Fabrikası
 
+[![Ziyaret](https://hits.sh/github.com/furkancavlak/tiktok-oyun-fabrikasi.svg?label=ziyaret)](https://hits.sh/github.com/furkancavlak/tiktok-oyun-fabrikasi/)
+
 > **Kullanım şartı:** Yayında oynamak, kodu alıp geliştirmek ve üstüne kendi oyununu yapmak serbest. Alıp "ben yaptım"
 > diye sahiplenmek, kendi sisteminmiş gibi tanıtmak yasak. Video çekerken ya da paylaşırken kaynağı göster:
 > TikTok Oyun Fabrikası, Furkan Cavlak, https://github.com/furkancavlak/tiktok-oyun-fabrikasi (ayrıntı `LICENSE` dosyasında).
