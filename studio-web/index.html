@@ -13,20 +13,69 @@
 <div class="section" style="margin-top:18px">STÜDYO GÖRSELİ</div><input class="field" type="file" id="photo" accept="image/*"><p class="hint">Yüklediğiniz fotoğraf bu oturumda sahne arka planı olarak kullanılır. Bu ön sürümde sunucular stilize sahne karakterleridir, fotoğraftan riglenmiş gerçek 3D avatar değildir.</p>
 </section>
 <aside style="display:flex;flex-direction:column;gap:16px">
-<section class="panel"><div class="section">AI AYARLARI</div><div class="tag">GEMINI 2.5 FLASH • GÜVENLİ SUNUCU BAĞLANTISI</div><label class="hint">Kadın sesi seçimi</label><div class="row"><select class="field" id="voiceD"><option value="">Derya: Otomatik kadın sesi</option></select><select class="field" id="voiceE"><option value="">Ece: Otomatik kadın sesi</option></select></div><label class="hint">Derya / Ece konuşma hızı</label><div class="row"><input class="field" id="rateD" type="number" min=".7" max="1.3" step=".05" value="0.98"><input class="field" id="rateE" type="number" min=".7" max="1.3" step=".05" value="1.05"></div><p class="hint">API anahtarı tarayıcıya gönderilmez. Gemini bağlantısı güvenli sunucu üzerinden yapılır.</p></section>
+<section class="panel"><div class="section">AI AYARLARI</div><div class="tag">GEMINI 2.5 FLASH • GÜVENLİ SUNUCU BAĞLANTISI</div><div class="tag">DOĞAL YAPAY ZEKÂ SESİ • İKİ AYRI KADIN SESİ</div><p class="hint">Derya ve Ece, Gemini ses motoruyla Türkçe ve farklı karakterlerde konuşur. Tarayıcının robotik varsayılan sesi kullanılmaz.</p><p class="hint">Derya: sıcak, kendinden emin kadın sesi • Ece: enerjik, samimi kadın sesi</p></section>
 <section class="panel"><div class="section">İZLEYİCİ YORUMU TESTİ</div><input class="field" id="viewer" placeholder="İzleyici adı" value="İzleyici"><textarea class="field" id="comment" rows="2" placeholder="Yorumunu yaz..."></textarea><button class="primary" id="send" style="width:100%">Yorumu Sunuculara İlet</button><div class="section" style="margin-top:18px">STÜDYO AKIŞI</div><div class="feed" id="feed"><p><b>Sistem:</b> Web stüdyosu açıldı. Test yorumları elle gönderilir.</p></div></section>
 <section class="panel"><div class="section">YAYIN BAĞLANTISI</div><p class="hint">Bu web ön sürümü henüz TikTok'a yayın göndermez ve gerçek LIVE yorum/hediyelerini çekmez. Bunun için ayrı bir yayın köprüsü ve TikTok hesabının LIVE Studio/RTMP erişimi gerekir.</p><div class="status">TikTok: Henüz bağlanmadı</div></section>
 </aside></div></main>
 <script>
-const $=id=>document.getElementById(id);let availableVoices=[];function femaleScore(v){const n=(v.name+' '+v.lang).toLocaleLowerCase('tr');let score=0;if(/emel|yelda|filiz|female|woman|kadın|seda|eda|meltem|elif|ayşe/.test(n))score+=10;if(/tr[-_]tr/i.test(v.lang))score+=5;if(/male| erkek/.test(n))score-=20;return score}function loadVoices(){if(!('speechSynthesis'in window))return;availableVoices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('tr'));for(const id of ['voiceD','voiceE']){const el=$(id);if(!el||el.options.length>1)continue;availableVoices.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.lang+')';el.append(o)});const preferred=[...availableVoices].sort((a,b)=>femaleScore(b)-femaleScore(a))[0];if(preferred&&femaleScore(preferred)>0)el.value=preferred.name}}if('speechSynthesis'in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}let running=false,muted=false,busy=false,turn=0,history=[],timer=null,queue=[];
-const fallback=["Bugün piyasada hareket var! Ece, sen ne diyorsun?","Bence alış yapmadan önce birkaç yerden fiyat almak şart.","Pazarlıkta acele etmeyeceksin. Önce malı tanıyacaksın!","Çok doğru söyledin. Hesap kitap olmadan ticaret olmaz!"];
+const $=id=>document.getElementById(id);let availableVoices=[];function femaleScore(v){const n=(v.name+' '+v.lang).toLocaleLowerCase('tr');let score=0;if(/emel|yelda|filiz|female|woman|kadın|seda|eda|meltem|elif|ayşe/.test(n))score+=10;if(/tr[-_]tr/i.test(v.lang))score+=5;if(/male| erkek/.test(n))score-=2<script>
+const $=id=>document.getElementById(id);
+let running=false,muted=false,busy=false,turn=0,history=[],timer=null,queue=[],currentAudio=null;
+const API='https://iki-kafadar-gemini-api.onrender.com';
 function log(who,msg){const p=document.createElement('p'),b=document.createElement('b');b.textContent=who+': ';p.append(b,document.createTextNode(msg));$('feed').prepend(p)}
-function say(text,side){$('caption').textContent=text;const el=$(side==='D'?'derya':'ece');el.classList.add('talking');if(!muted&&'speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='tr-TR';u.rate=Number($(side==='D'?'rateD':'rateE').value)||1;u.pitch=side==='D'?1.18:1.28;const chosen=$(side==='D'?'voiceD':'voiceE').value;const voice=availableVoices.find(v=>v.name===chosen)||[...availableVoices].sort((a,b)=>femaleScore(b)-femaleScore(a))[0];if(voice)u.voice=voice;u.onend=()=>el.classList.remove('talking');u.onerror=()=>el.classList.remove('talking');speechSynthesis.speak(u)}else setTimeout(()=>el.classList.remove('talking'),1800)}
-async function generate(prompt){const recent=history.slice(-12);try{const r=await fetch('https://iki-kafadar-gemini-api.onrender.com/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,history:recent})});const j=await r.json();if(!r.ok)throw Error(j.error||'Gemini bağlantı hatası');const answer=(j.text||'').trim();if(!answer)throw Error('Gemini boş yanıt verdi');const norm=x=>x.toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü ]/g,'').replace(/\\s+/g,' ').trim();if(history.some(h=>norm(h.split(':').slice(1).join(':'))===norm(answer)))throw Error('Tekrarlanan yanıt engellendi');$('status').textContent='Gemini 2.5 Flash bağlı • Yeni diyalog üretildi.';return answer}catch(e){$('status').textContent=e.message+' • Yedek diyalog kullanılıyor.';const fresh=fallback.filter(x=>!history.some(h=>h.toLocaleLowerCase('tr').includes(x.toLocaleLowerCase('tr'))));return fresh.length?fresh[turn++%fresh.length]:'Bu başlığı kapatalım, yeni bir ticaret fırsatına geçelim.'}}
-async function step(item){if(!running||busy)return;busy=true;const side=turn++%2===0?'D':'E';let prompt=item?item:'Derya ve Ece tarım, hayvancılık, traktör, alım satım ve pazarlık üzerine karşılıklı sohbet etsin. Önceki konuşma: '+history.slice(-4).join(' | ');const text=await generate(prompt);if(!running){busy=false;return}history.push((side==='D'?'Derya: ':'Ece: ')+text);history=history.slice(-12);log(side==='D'?'Derya':'Ece',text);say(text,side);const duration=Math.max(3000,Math.min(9000,text.length*65));timer=setTimeout(()=>{busy=false;if(running)step(queue.shift())},duration)}
-$('start').onclick=()=>{if(running)return;running=true;$('status').textContent='Otonom sohbet çalışıyor.';step(queue.shift())};
-$('stop').onclick=()=>{running=false;busy=false;clearTimeout(timer);queue=[];if('speechSynthesis'in window)speechSynthesis.cancel();document.querySelectorAll('.host').forEach(x=>x.classList.remove('talking'));$('status').textContent='Sohbet durduruldu.'};
-$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sesi Aç':'Sesi Kapat';if(muted&&'speechSynthesis'in window)speechSynthesis.cancel()};
-$('send').onclick=()=>{const name=$('viewer').value.trim()||'İzleyici',comment=$('comment').value.trim();if(!comment)return;$('comment').value='';log(name,comment);queue.push('İzleyici '+name+' şu yorumu yazdı: "'+comment+'". İsmini anarak cevap ver ve diğer sunucuya pas at.');if(running&&!busy){clearTimeout(timer);step(queue.shift())}else if(!running){$('status').textContent='Yorum kuyruğa eklendi. Sohbeti başlatın.'}};
+function cleanText(t){return t.toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü ]/g,'').replace(/\\s+/g,' ').trim()}
+async function generate(prompt,side){
+  const recent=history.slice(-24);
+  const r=await fetch(API+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,speaker:side==='D'?'Derya':'Ece',otherSpeaker:side==='D'?'Ece':'Derya',history:recent})});
+  const j=await r.json();
+  if(!r.ok)throw Error(j.error||'Gemini konuşma üretimi başarısız.');
+  const answer=(j.text||'').trim();
+  if(!answer)throw Error('Gemini boş yanıt verdi.');
+  const norm=cleanText(answer);
+  if(history.slice(-12).some(h=>cleanText(h.replace(/^[^:]+:\\s*/,''))===norm))throw Error('Tekrar eden cümle engellendi. Yeni cümle isteniyor.');
+  return answer;
+}
+async function say(text,side){
+  $('caption').textContent=text;
+  const el=$(side==='D'?'derya':'ece');
+  el.classList.add('talking');
+  if(muted){el.classList.remove('talking');return}
+  try{
+    const r=await fetch(API+'/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,voice:side==='D'?'Kore':'Aoede',speaker:side==='D'?'Derya':'Ece'})});
+    if(!r.ok){let e={};try{e=await r.json()}catch{};throw Error(e.error||'Ses üretilemedi.')}
+    const blob=await r.blob();
+    if(currentAudio){currentAudio.pause();URL.revokeObjectURL(currentAudio.src)}
+    const url=URL.createObjectURL(blob),audio=new Audio(url);currentAudio=audio;
+    await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(Error('Ses oynatılamadı.'));audio.play().catch(reject)});
+    URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;
+  }finally{el.classList.remove('talking')}
+}
+async function step(item){
+  if(!running||busy)return;
+  busy=true;
+  const side=turn++%2===0?'D':'E';
+  const prompt=item||'Derya ve Ece canlı yayında Türkiye’de tarım, hayvancılık, alım satım, pazar fiyatları ve pazarlık hakkında doğal bir sohbet yürütüyor. Sohbeti yeni bir bilgi veya merak uyandıran soruyla ilerlet.';
+  try{
+    const text=await generate(prompt,side);
+    if(!running){busy=false;return}
+    history.push((side==='D'?'Derya: ':'Ece: ')+text);history=history.slice(-24);
+    log(side==='D'?'Derya':'Ece',text);
+    $('status').textContent='Gemini konuşma ve doğal ses bağlantısı aktif.';
+    await say(text,side);
+    if(!running){busy=false;return}
+    busy=false;
+    timer=setTimeout(()=>{if(running)step(queue.shift())},450);
+  }catch(e){
+    $('status').textContent=e.message;
+    log('Sistem',e.message);
+    busy=false;
+    if(running)timer=setTimeout(()=>step(queue.shift()),1800);
+  }
+}
+$('start').onclick=()=>{if(running)return;running=true;$('status').textContent='Doğal konuşma motoru başlatılıyor…';step(queue.shift())};
+$('stop').onclick=()=>{running=false;busy=false;clearTimeout(timer);queue=[];if(currentAudio){currentAudio.pause();currentAudio=null}document.querySelectorAll('.host').forEach(x=>x.classList.remove('talking'));$('status').textContent='Sohbet durduruldu.'};
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sesi Aç':'Sesi Kapat';if(muted&&currentAudio){currentAudio.pause();currentAudio=null}};
+$('send').onclick=()=>{const name=$('viewer').value.trim()||'İzleyici',comment=$('comment').value.trim();if(!comment)return;$('comment').value='';log(name,comment);queue.push('İzleyici '+name+' şu yorumu yazdı: "'+comment+'". Bu yoruma doğal ve özgün cevap ver; ismi gerekiyorsa kullan ve konuşmayı diğer sunucuya pasla.');if(running&&!busy){clearTimeout(timer);step(queue.shift())}else if(!running)$('status').textContent='Yorum kuyruğa eklendi. Sohbeti başlatın.'};
 $('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);$('stage').style.backgroundImage='linear-gradient(#07101a55,#07101a88),url('+url+')';$('stage').style.backgroundSize='cover';$('stage').style.backgroundPosition='center'};
-</script></body></html>
+fetch(API+'/healthz').then(r=>r.json()).then(()=>{$('status').textContent='Gemini konuşma ve ses sunucusu erişilebilir.'}).catch(()=>{$('status').textContent='Sunucuya bağlanılamadı. Biraz sonra tekrar deneyin.'});
+</script>
