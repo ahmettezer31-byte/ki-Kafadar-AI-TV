@@ -50,32 +50,40 @@ async function say(text,side){
     URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;
   }finally{el.classList.remove('talking')}
 }
-async function step(item){
+let showTopic='Derya ve Ece canlı yayında Türkiye’de tarım, hayvancılık, alım satım, pazar fiyatları ve pazarlık hakkında sohbet ediyor. Birbirlerinin son sözünden devam ederek yeni örnek ve sorularla doğal akışı sürdür.';
+let pendingComment=null;
+function queueStatus(){const n=queue.length+(pendingComment?1:0);if(n>0)$('status').textContent=n+' izleyici yorumu sırada. Mevcut konuşma kesilmeyecek.'}
+async function step(){
   if(!running||busy)return;
   busy=true;
   const side=turn++%2===0?'D':'E';
-  const prompt=item||'Derya ve Ece canlı yayında Türkiye’de tarım, hayvancılık, alım satım, pazar fiyatları ve pazarlık hakkında doğal bir sohbet yürütüyor. Sohbeti yeni bir bilgi veya merak uyandıran soruyla ilerlet.';
+  const commentItem=queue.shift()||null;
+  pendingComment=commentItem;
+  const prompt=commentItem
+    ? 'ÖNEMLİ: Şu anda izleyici yorumuna cevap ver. Sohbetin önceki konusu ve konuşma sırası korunmalı. Yoruma kısa, samimi ve doğrudan cevap ver; sonra önceki sohbet konusuna geri dönmek için diğer sunucuya doğal bir pas bırak. Yorum: '+commentItem.name+': '+commentItem.comment
+    : 'ÖNEMLİ: İzleyici yorumu cevaplama sırası değil. Bir önceki cümlenin ve konuşmanın tam kaldığı yerden devam et. Yeni bir ayrıntı veya doğal bir soru ekle. Ana konu: '+showTopic;
   try{
     const text=await generate(prompt,side);
-    if(!running){busy=false;return}
+    if(!running){busy=false;pendingComment=null;return}
     history.push((side==='D'?'Derya: ':'Ece: ')+text);history=history.slice(-24);
     log(side==='D'?'Derya':'Ece',text);
-    $('status').textContent='Gemini konuşma ve doğal ses bağlantısı aktif.';
+    if(commentItem)log('Yanıtlanan yorum',commentItem.name+': '+commentItem.comment);
+    $('status').textContent=commentItem?'İzleyici yorumuna cevap veriliyor. Ardından sohbet kaldığı yerden sürecek.':'Gemini konuşma ve doğal ses bağlantısı aktif.';
     await say(text,side);
-    if(!running){busy=false;return}
-    busy=false;
-    timer=setTimeout(()=>{if(running)step(queue.shift())},450);
+    if(!running){busy=false;pendingComment=null;return}
+    pendingComment=null;busy=false;
+    timer=setTimeout(()=>{if(running)step()},450);
   }catch(e){
     $('status').textContent=e.message;
     log('Sistem',e.message);
-    busy=false;
-    if(running)timer=setTimeout(()=>step(queue.shift()),1800);
+    pendingComment=null;busy=false;
+    if(running){if(commentItem)queue.unshift(commentItem);timer=setTimeout(()=>step(),1800)}
   }
 }
-$('start').onclick=()=>{if(running)return;running=true;$('status').textContent='Doğal konuşma motoru başlatılıyor…';step(queue.shift())};
-$('stop').onclick=()=>{running=false;busy=false;clearTimeout(timer);queue=[];if(currentAudio){currentAudio.pause();currentAudio=null}document.querySelectorAll('.host').forEach(x=>x.classList.remove('talking'));$('status').textContent='Sohbet durduruldu.'};
+$('start').onclick=()=>{if(running)return;running=true;$('status').textContent='Doğal konuşma motoru başlatılıyor…';step()};
+$('stop').onclick=()=>{running=false;busy=false;clearTimeout(timer);if(pendingComment)queue.unshift(pendingComment);pendingComment=null;if(currentAudio){currentAudio.pause();currentAudio=null}document.querySelectorAll('.host').forEach(x=>x.classList.remove('talking'));$('status').textContent='Sohbet durduruldu. Bekleyen yorumlar korundu.'};
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sesi Aç':'Sesi Kapat';if(muted&&currentAudio){currentAudio.pause();currentAudio=null}};
-$('send').onclick=()=>{const name=$('viewer').value.trim()||'İzleyici',comment=$('comment').value.trim();if(!comment)return;$('comment').value='';log(name,comment);queue.push('İzleyici '+name+' şu yorumu yazdı: "'+comment+'". Bu yoruma doğal ve özgün cevap ver; ismi gerekiyorsa kullan ve konuşmayı diğer sunucuya pasla.');if(running&&!busy){clearTimeout(timer);step(queue.shift())}else if(!running)$('status').textContent='Yorum kuyruğa eklendi. Sohbeti başlatın.'};
+$('send').onclick=()=>{const name=$('viewer').value.trim()||'İzleyici',comment=$('comment').value.trim();if(!comment)return;$('comment').value='';queue.push({name,comment});log(name,comment);queueStatus();if(running&&!busy){clearTimeout(timer);step()}else if(!running)$('status').textContent='Yorum kuyruğa eklendi. Sohbet başlayınca veya uygun konuşma arasında cevaplanacak.'};
 $('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);$('stage').style.backgroundImage='linear-gradient(#07101a55,#07101a88),url('+url+')';$('stage').style.backgroundSize='cover';$('stage').style.backgroundPosition='center'};
 fetch(API+'/healthz').then(r=>r.json()).then(()=>{$('status').textContent='Gemini konuşma ve ses sunucusu erişilebilir.'}).catch(()=>{$('status').textContent='Sunucuya bağlanılamadı. Biraz sonra tekrar deneyin.'});
 </script>
