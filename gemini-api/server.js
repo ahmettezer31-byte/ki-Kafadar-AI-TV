@@ -1,6 +1,10 @@
 import express from "express";
 import cors from "cors";
-import { TikTokLiveConnection, WebcastEvent, ControlEvent } from "tiktok-live-connector";
+import { TikTokLiveConnection, WebcastEvent, ControlEvent, RoomIdRouteConfig, IsLiveRouteConfig } from "tiktok-live-connector";
+
+// Ücretli Euler Stream Business fallback kullanma. Yalnızca TikTok kaynaklarını dene.
+RoomIdRouteConfig.skipFetchRoomIdFromEulerRoute = true;
+IsLiveRouteConfig.skipFetchRoomIdFromEulerRoute = true;
 
 const app = express();
 const PORT = process.env.PORT || 10000;
