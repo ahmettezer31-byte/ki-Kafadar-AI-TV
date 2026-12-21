@@ -1,6 +1,6 @@
 import express from "express";
 import cors from "cors";
-import { TikTokLiveConnection, WebcastEvent } from "tiktok-live-connector";
+import { TikTokLiveConnection, WebcastEvent, ControlEvent } from "tiktok-live-connector";
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -78,11 +78,11 @@ app.post("/api/tiktok/connect", async (req, res) => {
         comment
       });
     });
-    connection.on(WebcastEvent.ERROR, error => {
+    connection.on(ControlEvent.ERROR, error => {
       const message = String(error?.message || error || "TikTok bağlantı hatası");
       setLiveState("error", message);
     });
-    connection.on(WebcastEvent.DISCONNECTED, () => {
+    connection.on(ControlEvent.DISCONNECTED, () => {
       if (liveConnection === connection) setLiveState("disconnected");
     });
     const state = await connection.connect();
