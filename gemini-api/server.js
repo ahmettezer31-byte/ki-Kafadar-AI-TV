@@ -23,7 +23,7 @@ const eventClients = new Set();
 function pushLiveEvent(type, payload = {}) {
   const packet = JSON.stringify({ type, ...payload, at: Date.now() });
   for (const client of eventClients) {
-    try { client.write(`data: ${packet}\\n\\n`); } catch {}
+    try { client.write(`data: ${packet}\n\n`); } catch {}
   }
 }
 function setLiveState(state, error = null) {
@@ -40,14 +40,14 @@ app.get("/api/tiktok/status", (_req, res) => res.json({ state: liveState, userna
 app.get("/api/tiktok/events", (req, res) => {
   res.set({ "Content-Type":"text/event-stream", "Cache-Control":"no-cache, no-transform", "Connection":"keep-alive", "X-Accel-Buffering":"no" });
   res.flushHeaders?.();
-  res.write(`data: ${JSON.stringify({ type:"status", state:liveState, username:liveUsername, error:liveError })}\\n\\n`);
+  res.write(`data: ${JSON.stringify({ type:"status", state:liveState, username:liveUsername, error:liveError })}\n\n`);
   eventClients.add(res);
-  const heartbeat = setInterval(() => { try { res.write(": keepalive\\n\\n"); } catch {} }, 20000);
+  const heartbeat = setInterval(() => { try { res.write(": keepalive\n\n"); } catch {} }, 20000);
   req.on("close", () => { clearInterval(heartbeat); eventClients.delete(res); });
 });
 app.post("/api/tiktok/connect", async (req, res) => {
   const raw = typeof req.body?.username === "string" ? req.body.username.trim() : "";
-  const username = raw.replace(/^@/, "").replace(/^https?:\\/\\/(www\\.)?tiktok\\.com\\/@?/i, "").replace(/\\/.*$/, "").trim();
+  const username = raw.replace(/^@/, "").replace(/^https?:\/\/(www\\.)?tiktok\\.com\/@?/i, "").replace(/\/.*$/, "").trim();
   if (!/^[a-zA-Z0-9._]{2,30}$/.test(username)) return res.status(400).json({ error:"TikTok kullanıcı adını @ olmadan veya profil bağlantısı olarak gir." });
   try {
     if (liveConnection) { try { await liveConnection.disconnect(); } catch {} liveConnection = null; }
@@ -82,7 +82,7 @@ app.post("/api/generate", async (req,res) => {
   const apiKey=process.env.GEMINI_API_KEY; if(!apiKey)return res.status(503).json({error:"Gemini API anahtarı sunucuda ayarlanmamış."});
   const prompt=typeof req.body?.prompt==="string"?req.body.prompt.slice(0,2500):"";
   const speaker=req.body?.speaker==="Ece"?"Ece":"Eda"; const otherSpeaker=speaker==="Eda"?"Ece":"Eda";
-  const history=Array.isArray(req.body?.history)?req.body.history.filter(x=>typeof x==="string").slice(-24).map(x=>x.slice(0,500)).join("\\n"):"";
+  const history=Array.isArray(req.body?.history)?req.body.history.filter(x=>typeof x==="string").slice(-24).map(x=>x.slice(0,500)).join("\n"):"";
   if(!prompt)return res.status(400).json({error:"prompt gerekli."});
   const instruction=[
     "Sen Türkiye Türkçesinde doğal konuşan, deneyimli bir canlı TV sunucususun.",
@@ -90,10 +90,10 @@ app.post("/api/generate", async (req,res) => {
     "Sadece "+speaker+" konuşsun. En fazla iki kısa, konuşma dilinde cümle üret.",
     "İnsan sohbeti gibi konuş; her tur yeni bir ayrıntı getir, önceki sözleri ve kalıpları tekrar etme.",
     "Standart Türkiye Türkçesi kullan; bölgesel şive taklidi yapma. Eda ana sunucu, Ece enerjik ve nüktedan yardımcı sunucudur.",
-    "Önceki diyalog (tekrar etme):\\n"+history,
+    "Önceki diyalog (tekrar etme):\n"+history,
     "Yeni konuşma bağlamı: "+prompt,
     "Yalnızca söylenecek cümleyi döndür."
-  ].join("\\n\\n");
+  ].join("\n\n");
   try {
     const data=await geminiRequest(TEXT_MODEL,{contents:[{parts:[{text:instruction}]}],generationConfig:{temperature:1.05,topP:0.92,maxOutputTokens:150}},apiKey);
     const text=data?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();
@@ -106,7 +106,7 @@ app.post("/api/speak", async (req,res) => {
   const speaker=req.body?.speaker==="Ece"?"Ece":"Eda"; const voice=speaker==="Ece"?"Aoede":"Kore";
   if(!text)return res.status(400).json({error:"Seslendirilecek metin gerekli."});
   try {
-    const data=await geminiRequest(TTS_MODEL,{contents:[{parts:[{text:"Read the following Turkish text verbatim. Speak in natural, warm, expressive standard Istanbul Turkish, like a professional female live TV presenter. Use conversational rhythm, subtle emotion, clear pronunciation and natural pauses. Do not translate, paraphrase, add words or announce the speaker.\\n\\n"+text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{languageCode:"tr-TR",voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}},apiKey);
+    const data=await geminiRequest(TTS_MODEL,{contents:[{parts:[{text:"Read the following Turkish text verbatim. Speak in natural, warm, expressive standard Istanbul Turkish, like a professional female live TV presenter. Use conversational rhythm, subtle emotion, clear pronunciation and natural pauses. Do not translate, paraphrase, add words or announce the speaker.\n\n"+text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{languageCode:"tr-TR",voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}},apiKey);
     const part=data?.candidates?.[0]?.content?.parts?.find(p=>p.inlineData?.data);
     if(!part?.inlineData?.data)return res.status(502).json({error:"Gemini ses üretmedi. TTS model erişimini kontrol edin."});
     const audio=Buffer.from(part.inlineData.data,"base64"); const wav=part.inlineData.mimeType?.includes("wav")||audio.subarray(0,4).toString()==="RIFF"?audio:toWav(audio);
