@@ -47,7 +47,7 @@ app.get("/api/tiktok/events", (req, res) => {
 });
 app.post("/api/tiktok/connect", async (req, res) => {
   const raw = typeof req.body?.username === "string" ? req.body.username.trim() : "";
-  const username = raw.replace(/^@/, "").replace(/^https?:\/\/(www\\.)?tiktok\\.com\/@?/i, "").replace(/\/.*$/, "").trim();
+  const username = raw.replace(/^@/, "").replace(/^https?:\/\/(www\.)?tiktok\.com\/@?/i, "").split("/")[0].trim();
   if (!/^[a-zA-Z0-9._]{2,30}$/.test(username)) return res.status(400).json({ error:"TikTok kullanıcı adını @ olmadan veya profil bağlantısı olarak gir." });
   try {
     if (liveConnection) { try { await liveConnection.disconnect(); } catch {} liveConnection = null; }
