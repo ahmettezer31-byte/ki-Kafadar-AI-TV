@@ -11,8 +11,8 @@ const APP_ORIGIN = process.env.APP_ORIGIN || "https://eda-ile-ece-ai-tv.onrender
 const TEXT_MODEL = "gemini-2.5-flash";
 const TTS_MODEL = "gemini-2.5-flash-preview-tts";
 
-app.use(cors({ origin: APP_ORIGIN, methods: ["POST", "GET"], allowedHeaders: ["Content-Type"] }));
-app.use(express.json({ limit: "48kb" }));
+app.use(cors({ origin: (origin, callback) => { const allowed = new Set([APP_ORIGIN, "https://radyo-arena.onrender.com", "https://eda-ile-ece-ai-tv.onrender.com"]); callback(null, !origin || allowed.has(origin)); }, methods: ["POST", "GET"], allowedHeaders: ["Content-Type"] }));
+app.use(express.json({ limit: "100kb" }));
 
 let liveConnection = null;
 let liveUsername = null;
@@ -78,6 +78,30 @@ async function geminiRequest(model, body, apiKey) {
   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},body:JSON.stringify(body)});
   const data=await response.json(); if(!response.ok){const error=new Error(data?.error?.message || "Gemini isteği başarısız.");error.status=response.status;throw error;} return data;
 }
+
+app.post("/api/quiz/questions", async (req,res) => {
+  const apiKey=process.env.GEMINI_API_KEY;
+  if(!apiKey)return res.status(503).json({error:"Gemini API anahtarı sunucuda ayarlanmamış."});
+  const previous=Array.isArray(req.body?.previousQuestions)?req.body.previousQuestions.slice(-120).map(x=>String(x||"").replace(/[<>]/g,"").replace(/\s+/g," ").trim().slice(0,280)).filter(Boolean):[];
+  const schema='{"questions":[{"question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","explanation":"..."}]}';
+  const prompt="Eda ile Ece'nin Türkiye Türkçesinde sunduğu genel kültür canlı bilgi yarışması için TAM 10 yeni soru üret. Türkiye tarihi, dünya tarihi, coğrafya, bilim, doğa, sanat, edebiyat, spor, kültür ve gündelik genel kültür konularını dengeli dağıt. Sorular kısa, her yaştan izleyiciye uygun, açık ve tek tartışmasız doğru cevaba sahip olsun. Güncel ve hızla değişen bilgi sorma. Önceki sorularla aynı bilgiyi farklı kelimelerle de sorma. Her soru için A/B/C/D seçenekleri oluştur, yalnızca bir seçenek doğru olsun. Cevap harfi answer alanında bulunsun. Açıklama kısa ve doğrulanabilir olsun. Sadece geçerli JSON döndür, Markdown veya ek metin yazma. Şema: "+schema+"\nTEKRAR ETMEN YASAK OLAN ÖNCEKİ SORULAR:\n"+JSON.stringify(previous);
+  try{
+    const data=await geminiRequest(TEXT_MODEL,{contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.72,topP:0.9,maxOutputTokens:3500,responseMimeType:"application/json"}},apiKey);
+    const raw=(data?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("\n").replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/i,"").trim();
+    const parsed=JSON.parse(raw),items=Array.isArray(parsed.questions)?parsed.questions:[];
+    const norm=s=>String(s||"").toLocaleLowerCase("tr-TR").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9ğüşöçıİĞÜŞÖÇ]+/gi," ").trim();
+    const seen=new Set(previous.map(norm)),questions=[];
+    for(const item of items){
+      const question=String(item.question||"").replace(/\s+/g," ").trim().slice(0,300),options=item.options||{},answer=String(item.answer||"").trim().toUpperCase(),key=norm(question);
+      if(!question||seen.has(key)||!["A","B","C","D"].includes(answer)||!["A","B","C","D"].every(k=>typeof options[k]==="string"&&options[k].trim()))continue;
+      seen.add(key);questions.push({question,options:Object.fromEntries(["A","B","C","D"].map(k=>[k,String(options[k]).trim().slice(0,180)])),answer,explanation:String(item.explanation||"").trim().slice(0,300)});
+      if(questions.length===10)break;
+    }
+    if(questions.length!==10)return res.status(502).json({error:"Gemini 10 benzersiz ve geçerli soru üretemedi. Yeniden dene."});
+    res.set("Cache-Control","no-store");res.json({questions});
+  }catch(error){res.status(error.status||502).json({error:error.message||"Quiz soru üretimi başarısız."});}
+});
+
 app.post("/api/generate", async (req,res) => {
   const apiKey=process.env.GEMINI_API_KEY; if(!apiKey)return res.status(503).json({error:"Gemini API anahtarı sunucuda ayarlanmamış."});
   const prompt=typeof req.body?.prompt==="string"?req.body.prompt.slice(0,2500):"";
