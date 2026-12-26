@@ -12,7 +12,7 @@ const TEXT_MODEL = "gemini-2.5-flash";
 const TTS_MODEL = "gemini-2.5-flash-preview-tts";
 
 app.use(cors({ origin: (origin, callback) => { const allowed = new Set([APP_ORIGIN, "https://radyo-arena.onrender.com", "https://eda-ile-ece-ai-tv.onrender.com"]); callback(null, !origin || allowed.has(origin)); }, methods: ["POST", "GET"], allowedHeaders: ["Content-Type"] }));
-app.use(express.json({ limit: "100kb" }));
+app.use(express.json({ limit: "200kb" }));
 
 let liveConnection = null;
 let liveUsername = null;
@@ -82,7 +82,7 @@ async function geminiRequest(model, body, apiKey) {
 app.post("/api/quiz/questions", async (req,res) => {
   const apiKey=process.env.GEMINI_API_KEY;
   if(!apiKey)return res.status(503).json({error:"Gemini API anahtarı sunucuda ayarlanmamış."});
-  const previous=Array.isArray(req.body?.previousQuestions)?req.body.previousQuestions.slice(-120).map(x=>String(x||"").replace(/[<>]/g,"").replace(/\s+/g," ").trim().slice(0,280)).filter(Boolean):[];
+  const previous=Array.isArray(req.body?.previousQuestions)?req.body.previousQuestions.slice(-500).map(x=>String(x||"").replace(/[<>]/g,"").replace(/\s+/g," ").trim().slice(0,280)).filter(Boolean):[];
   const schema='{"questions":[{"question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","explanation":"..."}]}';
   const prompt="Eda ile Ece'nin Türkiye Türkçesinde sunduğu genel kültür canlı bilgi yarışması için TAM 10 yeni soru üret. Türkiye tarihi, dünya tarihi, coğrafya, bilim, doğa, sanat, edebiyat, spor, kültür ve gündelik genel kültür konularını dengeli dağıt. Sorular kısa, her yaştan izleyiciye uygun, açık ve tek tartışmasız doğru cevaba sahip olsun. Güncel ve hızla değişen bilgi sorma. Önceki sorularla aynı bilgiyi farklı kelimelerle de sorma. Her soru için A/B/C/D seçenekleri oluştur, yalnızca bir seçenek doğru olsun. Cevap harfi answer alanında bulunsun. Açıklama kısa ve doğrulanabilir olsun. Sadece geçerli JSON döndür, Markdown veya ek metin yazma. Şema: "+schema+"\nTEKRAR ETMEN YASAK OLAN ÖNCEKİ SORULAR:\n"+JSON.stringify(previous);
   try{
